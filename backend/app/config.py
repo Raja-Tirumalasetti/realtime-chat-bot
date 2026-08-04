@@ -14,8 +14,14 @@ class Settings:
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
-    PRIMARY_MODEL: str = "google/gemini-2.0-flash-001"
-    FALLBACK_MODEL: str = "openai/gpt-4o-mini"
+    # Best Free Models on OpenRouter - Tested & Working (August 2026)
+    PRIMARY_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b:free"    # TESTED: WORKS - 1M context, best quality
+    FALLBACK_MODEL_1: str = "nvidia/nemotron-3-super-120b-a12b:free"  # TESTED: WORKS - NVIDIA Super 120B
+    FALLBACK_MODEL_2: str = "inclusionai/ling-3.0-flash:free"         # Fast MoE model
+    FALLBACK_MODEL_3: str = "google/gemma-4-31b-it:free"              # Google Gemma 4 31B (backup)
+    TERTIARY_MODEL: str = "inclusionai/ling-3.0-flash:free"           # Fast MoE fallback
+    # Alias for backward compatibility
+    FALLBACK_MODEL: str = "nvidia/nemotron-3-super-120b-a12b:free"
     
     DB_PATH: str = str(BASE_DIR.parent / "app_database.db")
     PERSONAL_DATA_PATH: str = str(BASE_DIR.parent / "personal_data.json")
