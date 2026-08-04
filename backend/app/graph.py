@@ -31,30 +31,38 @@ class LangGraphEngine:
             "top_p": 0.9
         }
         
+        # 4-tier fallback chain (all free models)
+        fallback_chain = [
+            settings.PRIMARY_MODEL,      # nvidia/nemotron-3-ultra-550b-a55b:free (1M ctx)
+            settings.FALLBACK_MODEL_1,   # openai/gpt-oss-20b:free
+            settings.FALLBACK_MODEL_2,   # google/gemma-4-31b-it:free
+            settings.FALLBACK_MODEL_3,   # nvidia/nemotron-3-super-120b-a12b:free
+        ]
+        # If a specific model was requested, start from that model
+        if model and model not in fallback_chain:
+            fallback_chain.insert(0, model)
+        
         async with httpx.AsyncClient(timeout=30.0) as client:
-            try:
-                resp = await client.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload)
-                if resp.status_code == 200:
-                    res_json = resp.json()
-                    choices = res_json.get("choices", [])
-                    if choices and "message" in choices[0]:
-                        content = choices[0]["message"].get("content", "").strip()
-                        if content:
-                            return content
-                # Fallback model attempt if primary model returns error or empty
-                if model_to_use != settings.FALLBACK_MODEL:
-                    payload["model"] = settings.FALLBACK_MODEL
-                    fallback_resp = await client.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload)
-                    if fallback_resp.status_code == 200:
-                        res_json = fallback_resp.json()
+            for attempt_model in fallback_chain:
+                try:
+                    payload["model"] = attempt_model
+                    resp = await client.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        res_json = resp.json()
                         choices = res_json.get("choices", [])
                         if choices and "message" in choices[0]:
-                            return choices[0]["message"].get("content", "").strip()
-            except Exception as e:
-                print(f"OpenRouter API Exception: {e}")
+                            content = choices[0]["message"].get("content", "").strip()
+                            if content:
+                                if attempt_model != settings.PRIMARY_MODEL:
+                                    print(f"[INFO] Used fallback model: {attempt_model}")
+                                return content
+                    print(f"[WARN] Model {attempt_model} failed (status: {resp.status_code}), trying next...")
+                except Exception as e:
+                    print(f"[WARN] Model {attempt_model} exception: {e}, trying next...")
         
-        print(f"[WARN] OpenRouter returned no valid content. Status: {resp.status_code if 'resp' in dir() else 'N/A'}")
+        print("[ERROR] All fallback models exhausted — no valid response.")
         return ""
+
 
     async def process_user_message(
         self,

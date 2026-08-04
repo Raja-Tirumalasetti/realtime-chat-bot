@@ -94,6 +94,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/threads`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (res.status === 401) { handleLogout(); return; }
       const data = await res.json();
       if (data.threads) {
         setThreads(data.threads);
@@ -154,6 +155,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/history/${threadId}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (res.status === 401) { handleLogout(); return; }
       const data = await res.json();
       if (data.messages) {
         setMessages(data.messages);
@@ -199,6 +201,7 @@ export default function App() {
           message: textToSend
         })
       });
+      if (res.status === 401) { handleLogout(); return; }
       const data = await res.json();
       if (data.message) {
         setMessages(prev => [...prev, data.message]);
