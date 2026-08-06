@@ -22,6 +22,8 @@ export default function App() {
   
   // App State
   const [currentView, setCurrentView] = useState('chat');
+  const [memorySummary, setMemorySummary] = useState(user?.memory_summary || '');
+  const [isSavingMemory, setIsSavingMemory] = useState(false);
   const [adminUsers, setAdminUsers] = useState([]);
   const [adminUserCount, setAdminUserCount] = useState(null);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -72,6 +74,23 @@ export default function App() {
         setAdminLoading(false);
       })
       .catch(err => { console.error(err); setAdminLoading(false); });
+    }
+  }, [currentView, token]);
+
+  useEffect(() => {
+    if (currentView === 'profile' && token) {
+      fetch(`${API_BASE}/auth/me`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.user) {
+          setUser(data.user);
+          localStorage.setItem('user_data', JSON.stringify(data.user));
+          setMemorySummary(data.user.memory_summary || '');
+        }
+      })
+      .catch(err => console.error(err));
     }
   }, [currentView, token]);
 
@@ -300,6 +319,34 @@ export default function App() {
     }, 2000);
   };
 
+  const handleSaveMemorySummary = async () => {
+    setIsSavingMemory(true);
+    try {
+      const res = await fetch(`${API_BASE}/user/memory`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ memory_summary: memorySummary })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const updatedUser = { ...user, memory_summary: data.memory_summary };
+        setUser(updatedUser);
+        localStorage.setItem('user_data', JSON.stringify(updatedUser));
+        alert('Memory summary saved successfully!');
+      } else {
+        alert('Failed to save memory summary.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error saving memory summary.');
+    } finally {
+      setIsSavingMemory(false);
+    }
+  };
+
   const toggleListening = () => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
       alert("Speech recognition is not supported in this browser. Try Google Chrome.");
@@ -497,7 +544,7 @@ export default function App() {
         </div>
 
         <div className="user-profile-footer">
-          <div className="user-info">
+          <div className="user-info" onClick={() => setCurrentView('profile')} style={{ cursor: 'pointer' }} title="View Profile">
             <div className="user-avatar">
               {(user?.full_name || user?.username || 'U')[0].toUpperCase()}
             </div>
@@ -599,6 +646,79 @@ export default function App() {
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        ) : currentView === 'profile' ? (
+          <div className="profile-portal" style={{ padding: '40px', height: '100%', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '32px' }}>
+              <div style={{ width: 52, height: 52, borderRadius: '14px', background: 'linear-gradient(135deg, var(--accent-purple), #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(139,92,246,0.3)' }}>
+                <User size={28} color="white" />
+              </div>
+              <div>
+                <h1 style={{ fontSize: '1.7rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>User Profile</h1>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Manage your personal data and memory summary</p>
+              </div>
+            </div>
+            
+            <div style={{ background: 'var(--surface-hover)', borderRadius: '16px', border: '1px solid var(--border-color)', padding: '32px', marginBottom: '32px' }}>
+              <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <div style={{ width: 100, height: 100, borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-purple), #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.5rem', fontWeight: 700, color: 'white', flexShrink: 0 }}>
+                  {(user?.full_name || user?.username || 'U')[0].toUpperCase()}
+                </div>
+                <div style={{ flex: 1, minWidth: '200px' }}>
+                  <h2 style={{ fontSize: '1.5rem', fontWeight: 600, margin: '0 0 8px 0', color: 'var(--text-primary)' }}>{user?.full_name || user?.username}</h2>
+                  <p style={{ margin: '0 0 4px 0', color: 'var(--text-muted)' }}><strong>Username:</strong> {user?.username}</p>
+                  {user?.created_at && <p style={{ margin: '0', color: 'var(--text-muted)' }}><strong>Joined:</strong> {new Date(user.created_at * 1000).toLocaleDateString()}</p>}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ background: 'var(--surface-hover)', borderRadius: '16px', border: '1px solid var(--border-color)', padding: '32px' }}>
+              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: '0 0 16px 0', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Database size={20} color="var(--accent-purple)" />
+                Memory Summary
+              </h3>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '20px', lineHeight: 1.5 }}>
+                Provide a summary about yourself (e.g., hobbies, interests, preferences). The AI will use this memory to personalize its responses and better assist you.
+              </p>
+              <textarea
+                value={memorySummary}
+                onChange={(e) => setMemorySummary(e.target.value)}
+                placeholder="E.g., I love hiking, my favorite color is blue, I'm a software developer..."
+                style={{
+                  width: '100%',
+                  minHeight: '150px',
+                  padding: '16px',
+                  background: 'var(--bg-color)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '12px',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.95rem',
+                  lineHeight: 1.5,
+                  resize: 'vertical',
+                  marginBottom: '20px',
+                  fontFamily: 'inherit'
+                }}
+              />
+              <button
+                onClick={handleSaveMemorySummary}
+                disabled={isSavingMemory}
+                style={{
+                  background: 'var(--accent-purple)',
+                  color: 'white',
+                  border: 'none',
+                  padding: '12px 24px',
+                  borderRadius: '8px',
+                  fontWeight: 600,
+                  cursor: isSavingMemory ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  transition: 'opacity 0.2s'
+                }}
+              >
+                {isSavingMemory ? 'Saving...' : 'Save Memory Summary'}
+              </button>
             </div>
           </div>
         ) : (

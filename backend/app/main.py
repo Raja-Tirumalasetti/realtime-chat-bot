@@ -22,7 +22,8 @@ from .db import (
     cleanup_old_messages,
     get_user_count,
     get_all_users,
-    update_last_seen
+    update_last_seen,
+    update_user_memory
 )
 from .auth import (
     hash_password,
@@ -60,6 +61,9 @@ class RegisterSchema(BaseModel):
 class LoginSchema(BaseModel):
     username: str
     password: str
+
+class MemorySummarySchema(BaseModel):
+    memory_summary: str
 
 class AttachmentSchema(BaseModel):
     file_id: str
@@ -106,7 +110,7 @@ def login(data: LoginSchema):
         t = create_thread(user["id"], "New Conversation")
         threads = [t]
     return {
-        "user": {"id": user["id"], "username": user["username"], "full_name": user["full_name"]},
+        "user": {"id": user["id"], "username": user["username"], "full_name": user["full_name"], "memory_summary": user.get("memory_summary", "")},
         "access_token": token,
         "token_type": "bearer",
         "default_thread_id": threads[0]["id"]
@@ -114,7 +118,12 @@ def login(data: LoginSchema):
 
 @app.get("/api/auth/me")
 def get_me(user: Dict[str, Any] = Depends(get_current_user)):
-    return {"user": {"id": user["id"], "username": user["username"], "full_name": user["full_name"]}}
+    return {"user": {"id": user["id"], "username": user["username"], "full_name": user["full_name"], "memory_summary": user.get("memory_summary", "")}}
+
+@app.put("/api/user/memory")
+def update_memory(data: MemorySummarySchema, user: Dict[str, Any] = Depends(get_current_user)):
+    update_user_memory(user["id"], data.memory_summary)
+    return {"status": "success", "memory_summary": data.memory_summary}
 
 @app.get("/api/admin/users/count")
 def admin_get_user_count(user: Dict[str, Any] = Depends(get_current_user)):
@@ -177,8 +186,10 @@ async def get_upload(file_id: str):
         return FileResponse(file_path)
     raise HTTPException(status_code=404, detail="File not found")
 
+from fastapi import BackgroundTasks
+
 @app.post("/api/chat")
-async def chat_endpoint(data: ChatRequestSchema, user: Dict[str, Any] = Depends(get_current_user)):
+async def chat_endpoint(data: ChatRequestSchema, background_tasks: BackgroundTasks, user: Dict[str, Any] = Depends(get_current_user)):
     update_last_seen(user["id"])
     # Convert Pydantic model attachments to dict before passing
     attachments_dict = [att.model_dump() for att in data.attachments] if data.attachments else None
@@ -189,6 +200,10 @@ async def chat_endpoint(data: ChatRequestSchema, user: Dict[str, Any] = Depends(
         user_message=data.message,
         attachments=attachments_dict
     )
+    
+    # Schedule memory extraction in background
+    background_tasks.add_task(langgraph_engine.extract_and_update_memory, user["id"], data.message)
+    
     return {"message": response_msg}
 
 @app.post("/api/feedback")

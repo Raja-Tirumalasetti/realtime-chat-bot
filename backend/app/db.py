@@ -23,12 +23,17 @@ def init_db():
         password_hash TEXT NOT NULL,
         full_name TEXT,
         created_at REAL NOT NULL,
-        last_seen REAL
+        last_seen REAL,
+        memory_summary TEXT
     )
     """)
-    # Add last_seen column if it doesn't exist (for existing databases)
+    # Add last_seen and memory_summary columns if they don't exist (for existing databases)
     try:
         cursor.execute("ALTER TABLE users ADD COLUMN last_seen REAL")
+    except Exception:
+        pass  # Column already exists
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN memory_summary TEXT")
     except Exception:
         pass  # Column already exists
     
@@ -112,7 +117,7 @@ def get_user_by_username(username: str) -> Optional[Dict[str, Any]]:
 def get_all_users() -> List[Dict[str, Any]]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, username, full_name, created_at, last_seen FROM users ORDER BY created_at DESC")
+    cursor.execute("SELECT id, username, full_name, created_at, last_seen, memory_summary FROM users ORDER BY created_at DESC")
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -142,6 +147,13 @@ def get_user_count() -> int:
     count = cursor.fetchone()[0]
     conn.close()
     return count
+
+def update_user_memory(user_id: str, memory_summary: str):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET memory_summary = ? WHERE id = ?", (memory_summary, user_id))
+    conn.commit()
+    conn.close()
 
 # Thread CRUD
 def create_thread(user_id: str, title: str = "New Conversation") -> Dict[str, Any]:
