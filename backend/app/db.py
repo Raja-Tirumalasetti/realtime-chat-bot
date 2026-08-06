@@ -22,9 +22,15 @@ def init_db():
         username TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
         full_name TEXT,
-        created_at REAL NOT NULL
+        created_at REAL NOT NULL,
+        last_seen REAL
     )
     """)
+    # Add last_seen column if it doesn't exist (for existing databases)
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN last_seen REAL")
+    except Exception:
+        pass  # Column already exists
     
     # Threads (Conversations) table
     cursor.execute("""
@@ -103,6 +109,22 @@ def get_user_by_username(username: str) -> Optional[Dict[str, Any]]:
         return dict(row)
     return None
 
+def get_all_users() -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, username, full_name, created_at, last_seen FROM users ORDER BY created_at DESC")
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def update_last_seen(user_id: str):
+    """Update the last_seen timestamp for a user (called on every authenticated request)."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET last_seen = ? WHERE id = ?", (time.time(), user_id))
+    conn.commit()
+    conn.close()
+
 def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -112,6 +134,14 @@ def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
     if row:
         return dict(row)
     return None
+
+def get_user_count() -> int:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM users")
+    count = cursor.fetchone()[0]
+    conn.close()
+    return count
 
 # Thread CRUD
 def create_thread(user_id: str, title: str = "New Conversation") -> Dict[str, Any]:

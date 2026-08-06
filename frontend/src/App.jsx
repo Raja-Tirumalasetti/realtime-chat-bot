@@ -3,7 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import { 
   Bot, User, Send, Plus, Trash2, LogOut, Sparkles, 
   ThumbsUp, ThumbsDown, AlertCircle, Wrench, Calculator, 
-  CloudSun, Database, Globe, Clock, CheckCircle2 
+  CloudSun, Database, Globe, Clock, CheckCircle2,
+  Paperclip, X, Copy, Mic, MicOff, Check, Shield, Users
 } from 'lucide-react';
 
 const API_BASE = '/api';
@@ -20,13 +21,21 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   
   // App State
+  const [currentView, setCurrentView] = useState('chat');
+  const [adminUsers, setAdminUsers] = useState([]);
+  const [adminUserCount, setAdminUserCount] = useState(null);
+  const [adminLoading, setAdminLoading] = useState(false);
   const [threads, setThreads] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState('');
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [actionItems, setActionItems] = useState(null);
   const [feedbackStates, setFeedbackStates] = useState({});
+  const [copiedId, setCopiedId] = useState(null);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef(null);
 
   const messagesEndRef = useRef(null);
 
@@ -49,6 +58,22 @@ export default function App() {
       fetchMessages(activeThreadId);
     }
   }, [activeThreadId, token]);
+
+  useEffect(() => {
+    if (currentView === 'admin' && token) {
+      setAdminLoading(true);
+      fetch(`${API_BASE}/admin/users`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      .then(res => res.json())
+      .then(data => {
+        setAdminUsers(data.users || []);
+        setAdminUserCount(data.count ?? null);
+        setAdminLoading(false);
+      })
+      .catch(err => { console.error(err); setAdminLoading(false); });
+    }
+  }, [currentView, token]);
 
   // Auth API Handlers
   const handleAuthSubmit = async (e) => {
@@ -175,12 +200,12 @@ export default function App() {
   // Send Message Handler
   const handleSendMessage = async (customMsg = null) => {
     const textToSend = customMsg || inputValue;
-    if (!textToSend.trim() || isLoading) return;
+    if ((!textToSend.trim() && !selectedFile) || isLoading) return;
 
     const userMessage = {
       id: 'temp-' + Date.now(),
       sender: 'user',
-      content: textToSend,
+      content: textToSend + (selectedFile ? `\n\n*(Uploading attachment: ${selectedFile.name}...)*` : ''),
       tools_used: [],
       action_required: null
     };
@@ -190,6 +215,26 @@ export default function App() {
     setIsLoading(true);
 
     try {
+      let attachmentsData = null;
+      if (selectedFile) {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        
+        const uploadRes = await fetch(`${API_BASE}/upload`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData
+        });
+        
+        if (!uploadRes.ok) {
+           if(uploadRes.status === 401) { handleLogout(); return; }
+           throw new Error("Failed to upload file");
+        }
+        const uploadData = await uploadRes.json();
+        attachmentsData = [uploadData];
+        setSelectedFile(null);
+      }
+
       const res = await fetch(`${API_BASE}/chat`, {
         method: 'POST',
         headers: {
@@ -198,7 +243,8 @@ export default function App() {
         },
         body: JSON.stringify({
           thread_id: activeThreadId,
-          message: textToSend
+          message: textToSend,
+          attachments: attachmentsData
         })
       });
       if (res.status === 401) { handleLogout(); return; }
@@ -246,6 +292,51 @@ export default function App() {
     }
   };
 
+  const handleCopyText = (messageId, text) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(messageId);
+    setTimeout(() => {
+      setCopiedId(null);
+    }, 2000);
+  };
+
+  const toggleListening = () => {
+    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+      alert("Speech recognition is not supported in this browser. Try Google Chrome.");
+      return;
+    }
+
+    if (isListening) {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new SpeechRecognitionAPI();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    
+    recognition.onstart = () => setIsListening(true);
+    
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      setInputValue(prev => prev + (prev ? ' ' : '') + transcript);
+    };
+    
+    recognition.onerror = (event) => {
+      console.error("Speech recognition error", event.error);
+      setIsListening(false);
+    };
+    
+    recognition.onend = () => setIsListening(false);
+    
+    recognitionRef.current = recognition;
+    recognition.start();
+  };
+
   const renderToolIcon = (toolName) => {
     switch (toolName) {
       case 'calculator': return <Calculator size={13} />;
@@ -271,7 +362,7 @@ export default function App() {
           </div>
 
           {authError && (
-            <div style={{ padding: '10px 14px', background: 'rgba(244,63,94,0.15)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: 8, color: '#fda4af', fontSize: '0.85rem', marginBottom: 16 }}>
+            <div style={{ padding: '10px 14px', background: 'rgba(244,63,94,0.15)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: 8, color: 'var(--accent-rose)', fontSize: '0.85rem', marginBottom: 16 }}>
               {authError}
             </div>
           )}
@@ -349,10 +440,26 @@ export default function App() {
           </div>
         </div>
 
-        <button onClick={handleCreateThread} className="new-chat-btn">
+        <button onClick={() => { setCurrentView('chat'); handleCreateThread(); }} className="new-chat-btn">
           <Plus size={18} />
           New Conversation
         </button>
+
+        {user?.username === 'admin' && (
+          <button 
+            onClick={() => setCurrentView('admin')} 
+            className={`new-chat-btn ${currentView === 'admin' ? 'active-admin' : ''}`}
+            style={{ 
+              marginTop: '10px', 
+              background: currentView === 'admin' ? 'var(--accent-teal)' : 'var(--surface-hover)',
+              borderColor: currentView === 'admin' ? 'var(--accent-teal)' : 'var(--border-color)',
+              color: currentView === 'admin' ? 'white' : 'var(--text-primary)'
+            }}
+          >
+            <Shield size={18} />
+            Admin Portal
+          </button>
+        )}
 
         {actionItems && (
           <div className="action-card">
@@ -374,8 +481,8 @@ export default function App() {
           {threads.map(thread => (
             <div 
               key={thread.id}
-              className={`thread-item ${thread.id === activeThreadId ? 'active' : ''}`}
-              onClick={() => setActiveThreadId(thread.id)}
+              className={`thread-item ${thread.id === activeThreadId && currentView === 'chat' ? 'active' : ''}`}
+              onClick={() => { setActiveThreadId(thread.id); setCurrentView('chat'); }}
             >
               <span className="thread-title">{thread.title || 'Conversation'}</span>
               <button 
@@ -407,6 +514,95 @@ export default function App() {
 
       {/* Main Chat Stream Container */}
       <main className="chat-container">
+        {currentView === 'admin' ? (
+          <div className="admin-portal" style={{ padding: '40px', height: '100%', overflowY: 'auto' }}>
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '32px' }}>
+              <div style={{ width: 52, height: 52, borderRadius: '14px', background: 'linear-gradient(135deg, var(--accent-teal), #0ea5e9)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(20,184,166,0.3)' }}>
+                <Shield size={28} color="white" />
+              </div>
+              <div>
+                <h1 style={{ fontSize: '1.7rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Admin Dashboard</h1>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Manage and monitor all registered users</p>
+              </div>
+            </div>
+
+            {/* Stats Card */}
+            <div style={{ display: 'flex', gap: '20px', marginBottom: '32px', flexWrap: 'wrap' }}>
+              <div style={{ background: 'linear-gradient(135deg, rgba(20,184,166,0.15), rgba(20,184,166,0.05))', border: '1px solid rgba(20,184,166,0.3)', padding: '24px 32px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '20px', minWidth: '220px' }}>
+                <div style={{ width: 48, height: 48, borderRadius: '12px', background: 'rgba(20,184,166,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Users size={24} color="var(--accent-teal)" />
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Users</div>
+                  <div style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>
+                    {adminLoading ? '...' : (adminUserCount ?? adminUsers.length)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Users Table */}
+            <div style={{ background: 'var(--surface-hover)', borderRadius: '16px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+              <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Users size={18} color="var(--accent-teal)" />
+                <span style={{ fontWeight: 600, fontSize: '1rem' }}>Registered Users</span>
+              </div>
+              {adminLoading ? (
+                <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</div>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: 'rgba(255,255,255,0.03)' }}>
+                      <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, borderBottom: '1px solid var(--border-color)' }}>#</th>
+                      <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, borderBottom: '1px solid var(--border-color)' }}>Username</th>
+                      <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, borderBottom: '1px solid var(--border-color)' }}>Full Name</th>
+                      <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, borderBottom: '1px solid var(--border-color)' }}>Joined On</th>
+                      <th style={{ padding: '12px 24px', textAlign: 'left', fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, borderBottom: '1px solid var(--border-color)' }}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {adminUsers.map((u, idx) => {
+                      const isOnline = u.last_seen && (Date.now() / 1000 - u.last_seen) < 300; // 5 mins
+                      return (
+                      <tr key={u.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', transition: 'background 0.15s' }}
+                        onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
+                        onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                      >
+                        <td style={{ padding: '14px 24px', color: 'var(--text-muted)', fontSize: '0.85rem' }}>{idx + 1}</td>
+                        <td style={{ padding: '14px 24px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-teal), #0ea5e9)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.85rem', fontWeight: 700, color: 'white', flexShrink: 0 }}>
+                              {(u.username || 'U')[0].toUpperCase()}
+                            </div>
+                            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{u.username}</span>
+                            {u.username === 'admin' && (
+                              <span style={{ fontSize: '0.7rem', padding: '2px 8px', background: 'rgba(20,184,166,0.2)', color: 'var(--accent-teal)', borderRadius: '20px', fontWeight: 600 }}>ADMIN</span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ padding: '14px 24px', color: 'var(--text-secondary)' }}>{u.full_name || '—'}</td>
+                        <td style={{ padding: '14px 24px', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                          {u.created_at ? new Date(u.created_at * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                        </td>
+                        <td style={{ padding: '14px 24px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: isOnline ? '#10b981' : '#ef4444', boxShadow: isOnline ? '0 0 8px rgba(16, 185, 129, 0.4)' : 'none' }}></span>
+                            <span style={{ fontSize: '0.8rem', color: isOnline ? '#10b981' : '#ef4444', fontWeight: 500 }}>{isOnline ? 'Online' : 'Offline'}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    )})}
+                    {adminUsers.length === 0 && (
+                      <tr><td colSpan={5} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>No users found.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
         <header className="chat-header">
           <div className="chat-header-title">
             {threads.find(t => t.id === activeThreadId)?.title || 'AI Personal Assistant Chat'}
@@ -502,6 +698,13 @@ export default function App() {
                       >
                         <ThumbsDown size={14} />
                       </button>
+                      <button 
+                        className="feedback-btn"
+                        onClick={() => handleCopyText(msg.id, msg.content)}
+                        title="Copy to clipboard"
+                      >
+                        {copiedId === msg.id ? <Check size={14} color="var(--accent-teal)" /> : <Copy size={14} />}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -525,11 +728,46 @@ export default function App() {
 
         {/* Input Controls */}
         <div className="input-container">
+          {selectedFile && (
+            <div className="file-preview-pill" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 12px', background: 'var(--surface-hover)', borderRadius: '16px', marginBottom: '10px', width: 'fit-content', fontSize: '0.85rem', color: 'var(--text-secondary)', border: '1px solid var(--border-color)' }}>
+              <Paperclip size={14} />
+              <span style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedFile.name}</span>
+              <button onClick={() => setSelectedFile(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px', display: 'flex', outline: 'none' }} title="Remove file"><X size={14}/></button>
+            </div>
+          )}
           <div className="input-box">
+            <input 
+              type="file" 
+              id="file-upload" 
+              style={{ display: 'none' }} 
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  setSelectedFile(e.target.files[0]);
+                }
+                e.target.value = null; // reset so same file can be selected again
+              }}
+              accept="image/*,.pdf,.txt,.md,.csv"
+            />
+            <button 
+              className="attach-btn" 
+              onClick={() => document.getElementById('file-upload').click()}
+              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'color 0.2s ease', outline: 'none' }}
+              title="Attach File (Images, PDF, Text)"
+            >
+              <Paperclip size={20} />
+            </button>
+            <button 
+              className={`mic-btn ${isListening ? 'listening' : ''}`}
+              onClick={toggleListening}
+              style={{ background: 'transparent', border: 'none', color: isListening ? 'var(--accent-rose)' : 'var(--text-muted)', cursor: 'pointer', padding: '10px 5px 10px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s ease', outline: 'none', animation: isListening ? 'pulse 1.5s infinite' : 'none' }}
+              title="Voice Typing"
+            >
+              {isListening ? <Mic size={20} /> : <MicOff size={20} />}
+            </button>
             <textarea 
               className="chat-input"
               rows={1}
-              placeholder="Ask a question, calculate math, check weather or KB..."
+              placeholder="Ask a question, calculate math, or attach a file..."
               value={inputValue}
               onChange={e => setInputValue(e.target.value)}
               onKeyDown={e => {
@@ -541,13 +779,15 @@ export default function App() {
             />
             <button 
               onClick={() => handleSendMessage()} 
-              disabled={!inputValue.trim() || isLoading}
+              disabled={(!inputValue.trim() && !selectedFile) || isLoading}
               className="send-btn"
             >
               <Send size={18} />
             </button>
           </div>
         </div>
+        </>
+        )}
       </main>
     </div>
   );

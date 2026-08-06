@@ -1,33 +1,33 @@
 :root {
-  --bg-dark: #0d0f17;
-  --bg-sidebar: #131622;
-  --bg-card: #1a1e2e;
-  --bg-card-hover: #23283c;
-  --bg-input: #171b29;
-  
+  --bg-dark: #f8fafc;
+  --bg-sidebar: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f1f5f9;
+  --bg-input: #ffffff;
+
   --primary: #6366f1;
   --primary-hover: #4f46e5;
-  --primary-glow: rgba(99, 102, 241, 0.25);
-  
+  --primary-glow: rgba(99, 102, 241, 0.15);
+
   --accent-cyan: #06b6d4;
   --accent-purple: #a855f7;
   --accent-amber: #f59e0b;
   --accent-rose: #f43f5e;
   --accent-green: #10b981;
-  
-  --text-main: #f3f4f6;
-  --text-muted: #9ca3af;
-  --text-dim: #6b7280;
-  
-  --border-light: rgba(255, 255, 255, 0.08);
-  --border-glow: rgba(99, 102, 241, 0.3);
-  
+
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --text-dim: #94a3b8;
+
+  --border-light: rgba(0, 0, 0, 0.08);
+  --border-glow: rgba(99, 102, 241, 0.2);
+
   --radius-sm: 8px;
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-full: 9999px;
-  
-  --shadow-main: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+
+  --shadow-main: 0 10px 30px -10px rgba(0, 0, 0, 0.1);
   --transition-fast: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -51,15 +51,18 @@ body {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.15);
   border-radius: 4px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(0, 0, 0, 0.3);
 }
 
 /* App Container */
@@ -112,7 +115,7 @@ body {
 .brand-text {
   font-weight: 700;
   font-size: 1.05rem;
-  background: linear-gradient(90deg, #ffffff, #c7d2fe);
+  background: linear-gradient(90deg, #1e293b, #4f46e5);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -185,7 +188,7 @@ body {
 
 .thread-item.active {
   background-color: var(--bg-card);
-  color: white;
+  color: var(--primary);
   border-color: var(--border-glow);
   font-weight: 600;
 }
@@ -246,7 +249,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background-color: rgba(0, 0, 0, 0.2);
+  background-color: rgba(0, 0, 0, 0.03);
 }
 
 .user-info {
@@ -316,7 +319,7 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 0 28px;
-  background-color: rgba(13, 15, 23, 0.7);
+  background-color: rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(12px);
 }
 
@@ -371,8 +374,15 @@ body {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .welcome-icon {
@@ -391,7 +401,7 @@ body {
   font-size: 1.8rem;
   font-weight: 700;
   margin-bottom: 10px;
-  background: linear-gradient(90deg, #ffffff, #c7d2fe);
+  background: linear-gradient(90deg, #1e293b, #4f46e5);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -492,6 +502,27 @@ body {
   border-bottom-left-radius: 4px;
 }
 
+.message-bubble p {
+  margin-bottom: 8px;
+}
+
+.message-bubble ul,
+.message-bubble ol {
+  padding-left: 36px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.message-bubble li {
+  margin-bottom: 4px;
+}
+
+.message-bubble p:last-child,
+.message-bubble ul:last-child,
+.message-bubble ol:last-child {
+  margin-bottom: 0;
+}
+
 /* Tool execution pills */
 .tool-pills {
   display: flex;
@@ -576,7 +607,7 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
   transition: var(--transition-fast);
 }
 
@@ -625,7 +656,7 @@ body {
 .auth-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(13, 15, 23, 0.85);
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(16px);
   display: flex;
   align-items: center;
@@ -653,7 +684,7 @@ body {
   font-size: 1.5rem;
   font-weight: 700;
   margin-bottom: 6px;
-  color: white;
+  color: var(--text-main);
 }
 
 .auth-subtitle {
@@ -685,7 +716,7 @@ body {
   border-radius: var(--radius-sm);
   background-color: var(--bg-dark);
   border: 1px solid var(--border-light);
-  color: white;
+  color: var(--text-main);
   font-size: 0.92rem;
   outline: none;
   transition: var(--transition-fast);
