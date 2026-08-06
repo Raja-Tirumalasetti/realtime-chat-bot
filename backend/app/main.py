@@ -1,10 +1,13 @@
-from fastapi import FastAPI, Depends, HTTPException, status, Body
+from fastapi import FastAPI, Depends, HTTPException, status, Body, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from pathlib import Path
+import uuid
+import shutil
+import os
 
 from .config import settings
 from .db import (
@@ -16,7 +19,10 @@ from .db import (
     delete_thread,
     get_thread_messages,
     record_feedback,
-    cleanup_old_messages
+    cleanup_old_messages,
+    get_user_count,
+    get_all_users,
+    update_last_seen
 )
 from .auth import (
     hash_password,
@@ -25,6 +31,10 @@ from .auth import (
     get_current_user
 )
 from .graph import langgraph_engine
+
+# Ensure uploads directory exists
+UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title=settings.PROJECT_NAME)
 
@@ -51,9 +61,15 @@ class LoginSchema(BaseModel):
     username: str
     password: str
 
+class AttachmentSchema(BaseModel):
+    file_id: str
+    filename: str
+    content_type: str
+
 class ChatRequestSchema(BaseModel):
     thread_id: str
     message: str
+    attachments: Optional[List[AttachmentSchema]] = None
 
 class FeedbackSchema(BaseModel):
     message_id: str
@@ -100,8 +116,21 @@ def login(data: LoginSchema):
 def get_me(user: Dict[str, Any] = Depends(get_current_user)):
     return {"user": {"id": user["id"], "username": user["username"], "full_name": user["full_name"]}}
 
+@app.get("/api/admin/users/count")
+def admin_get_user_count(user: Dict[str, Any] = Depends(get_current_user)):
+    if user.get("username") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return {"count": get_user_count()}
+
+@app.get("/api/admin/users")
+def admin_get_users(user: Dict[str, Any] = Depends(get_current_user)):
+    if user.get("username") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return {"users": get_all_users(), "count": get_user_count()}
+
 @app.get("/api/threads")
 def list_threads(user: Dict[str, Any] = Depends(get_current_user)):
+    update_last_seen(user["id"])
     threads = get_user_threads(user["id"])
     return {"threads": threads}
 
@@ -121,15 +150,44 @@ def remove_thread(thread_id: str, user: Dict[str, Any] = Depends(get_current_use
 
 @app.get("/api/history/{thread_id}")
 def get_history(thread_id: str, user: Dict[str, Any] = Depends(get_current_user)):
+    update_last_seen(user["id"])
     messages = get_thread_messages(thread_id, user["id"])
     return {"messages": messages}
 
+@app.post("/api/upload")
+async def upload_file(file: UploadFile = File(...), user: Dict[str, Any] = Depends(get_current_user)):
+    file_id = str(uuid.uuid4())
+    ext = file.filename.split('.')[-1] if '.' in file.filename else 'bin'
+    filename_saved = f"{file_id}.{ext}"
+    file_path = UPLOADS_DIR / filename_saved
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+        
+    return {
+        "file_id": filename_saved,
+        "filename": file.filename,
+        "content_type": file.content_type
+    }
+
+@app.get("/api/uploads/{file_id}")
+async def get_upload(file_id: str):
+    file_path = UPLOADS_DIR / file_id
+    if file_path.exists() and file_path.is_file():
+        return FileResponse(file_path)
+    raise HTTPException(status_code=404, detail="File not found")
+
 @app.post("/api/chat")
 async def chat_endpoint(data: ChatRequestSchema, user: Dict[str, Any] = Depends(get_current_user)):
+    update_last_seen(user["id"])
+    # Convert Pydantic model attachments to dict before passing
+    attachments_dict = [att.model_dump() for att in data.attachments] if data.attachments else None
+    
     response_msg = await langgraph_engine.process_user_message(
         user_id=user["id"],
         thread_id=data.thread_id,
-        user_message=data.message
+        user_message=data.message,
+        attachments=attachments_dict
     )
     return {"message": response_msg}
 
@@ -138,12 +196,12 @@ async def handle_feedback(data: FeedbackSchema, user: Dict[str, Any] = Depends(g
     record_feedback(data.message_id, data.thread_id, user["id"], data.rating)
     
     if data.rating == "thumbs_down" and data.user_prompt:
-        # Re-run query for user with instruction to change output
         retry_msg = await langgraph_engine.process_user_message(
             user_id=user["id"],
             thread_id=data.thread_id,
             user_message=data.user_prompt,
-            retry_prompt=data.user_prompt
+            retry_prompt=data.user_prompt,
+            model=settings.FALLBACK_MODEL_1
         )
         return {"status": "regenerated", "message": retry_msg}
         
