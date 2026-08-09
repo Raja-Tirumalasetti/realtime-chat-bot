@@ -1,6 +1,6 @@
 [[redirects]]
   from = "/api/*"
-  to = "https://langgraph-ai-chatbot.onrender.com/api/:splat"
+  to = "https://realtime-chat-bot-x2or.onrender.com/api/:splat"
   status = 200
   force = true
 
