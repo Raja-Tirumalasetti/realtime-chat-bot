@@ -38,6 +38,10 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title=settings.PROJECT_NAME)
 
+@app.get("/")
+async def root():
+    return {"message": "Langgraph AI Chatbot is running. Visit /docs for API documentation."}
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
