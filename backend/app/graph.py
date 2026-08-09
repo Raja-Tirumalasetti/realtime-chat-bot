@@ -264,6 +264,7 @@ class LangGraphEngine:
         # 4. Standard OpenRouter LLM Call with Context
         system_instructions = f"""You are a highly intelligent, professional AI Personal Assistant created by Raja Tirumalasetti.
 User Name: {user_name}
+User Memory Summary: {user_info.get('memory_summary', 'None provided')}
  Your primary objective is to provide accurate, reliable, and context-aware responses while maintaining user privacy and security.
 
 ## Identity
@@ -503,5 +504,37 @@ Instructions for Context Data:
         )
         # Caching logic removed to prevent history leaking
         return bot_msg
+
+    async def extract_and_update_memory(self, user_id: str, user_message: str):
+        from .db import update_user_memory
+        
+        user_info = get_user_by_id(user_id)
+        if not user_info:
+            return
+            
+        current_memory = user_info.get("memory_summary") or ""
+        
+        prompt = f"""You are an AI that extracts personal information about the user from their messages.
+Current Memory Summary: {current_memory if current_memory else 'None'}
+User Message: "{user_message}"
+
+Analyze the user's message. Does the user mention any new personal facts, preferences, hobbies, or interests that are NOT already in the Current Memory Summary?
+If YES, provide a concise, unified summary combining the Current Memory Summary with the NEW facts. Ensure the final output is a seamless paragraph or list of facts. Do NOT include phrases like "The user likes..." or "New facts:", just output the direct facts about the user (e.g., "I love hiking. My favorite color is blue. I am a software engineer.").
+If NO new personal information is present in the message, output strictly "NO_NEW_INFO".
+"""
+        messages = [{"role": "user", "content": prompt}]
+        # Use a faster fallback model for background task if primary fails, or just use default.
+        extracted = await self.call_openrouter(messages, model=settings.FALLBACK_MODEL_1)
+        
+        if extracted and "NO_NEW_INFO" not in extracted.strip().upper():
+            updated_memory = extracted.strip()
+            # In case the model adds weird prefixes
+            prefixes_to_remove = ["Current Memory Summary:", "New facts:", "Updated Memory Summary:"]
+            for p in prefixes_to_remove:
+                if updated_memory.startswith(p):
+                    updated_memory = updated_memory[len(p):].strip()
+            
+            update_user_memory(user_id, updated_memory)
+            print(f"[INFO] Updated memory for user {user_id}")
 
 langgraph_engine = LangGraphEngine()

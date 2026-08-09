@@ -210,7 +210,9 @@ async def handle_feedback(data: FeedbackSchema, user: Dict[str, Any] = Depends(g
 # Static Web App UI Mounting
 DIST_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if DIST_DIR.exists():
-    app.mount("/assets", StaticFiles(directory=str(DIST_DIR / "assets")), name="assets")
+    assets_dir = DIST_DIR / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
     @app.get("/{full_path:path}")
     def serve_frontend(full_path: str):
         file_path = DIST_DIR / full_path

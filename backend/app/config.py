@@ -15,8 +15,8 @@ class Settings:
     
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
     # Best Free Models on OpenRouter - Tested & Working (August 2026)
-    # PRIMARY_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
-    PRIMARY_MODEL: str = "openai/gpt-oss-20b:free" # TESTED: WORKS
+    PRIMARY_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    # PRIMARY_MODEL: str = "openai/gpt-oss-120b:free" # TESTED: WORKS
     FALLBACK_MODEL_1: str = "nvidia/nemotron-3-super-120b-a12b:free"  # Reliable fallback
     FALLBACK_MODEL_2: str = "google/gemma-4-31b-it:free"       # Gemma 4
     FALLBACK_MODEL_3: str = "inclusionai/ling-3.0-flash:free"             # Ling 3
