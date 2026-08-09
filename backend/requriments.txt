@@ -1,3 +1,4 @@
+pip install --upgrade pip
 fastapi
 uvicorn[standard]
 pydantic
