@@ -7,7 +7,7 @@ import {
   Paperclip, X, Copy, Mic, MicOff, Check, Shield, Users
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://realtime-chat-bot-x2or.onrender.com/api';
+const API_BASE = 'https://realtime-chat-bot-x2or.onrender.com/api';
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('access_token') || '');
